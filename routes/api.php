@@ -1,0 +1,30 @@
+<?php
+
+use App\Modules\Identity\Http\Controllers\AuthController;
+use App\Modules\Identity\Http\Controllers\EmailVerificationController;
+use App\Modules\Identity\Http\Controllers\MeController;
+use App\Modules\Identity\Http\Controllers\PasswordResetController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->middleware('throttle:api')->group(function () {
+    Route::prefix('auth')->group(function () {
+        Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
+        Route::post('logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+
+        Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:6,1');
+        Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1');
+
+        Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
+            ->middleware(['signed', 'throttle:6,1'])
+            ->name('verification.verify');
+        Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
+            ->middleware(['auth:sanctum', 'throttle:6,1']);
+    });
+
+    Route::middleware('auth:sanctum')->prefix('me')->group(function () {
+        Route::get('/', [MeController::class, 'show']);
+        Route::patch('/', [MeController::class, 'update']);
+        Route::put('password', [MeController::class, 'password']);
+    });
+});

@@ -1,0 +1,41 @@
+name: Deploy (cPanel via SSH)
+
+# Manual: Actions > Deploy > Run workflow. Só depois de o CI estar verde.
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, bcmath, intl
+          coverage: none
+      - run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+      - name: Enviar ficheiros (preserva .env e storage do servidor)
+        uses: burnett01/rsync-deployments@7.0.1
+        with:
+          switches: -avzr --delete --exclude=.git --exclude=.github --exclude=tests --exclude=.env --exclude=storage/ --exclude=node_modules
+          path: ./
+          remote_path: ${{ secrets.DEPLOY_PATH }}
+          remote_host: ${{ secrets.DEPLOY_HOST }}
+          remote_port: ${{ secrets.DEPLOY_PORT }}
+          remote_user: ${{ secrets.DEPLOY_USER }}
+          remote_key: ${{ secrets.DEPLOY_KEY }}
+      - name: Migrar e fazer cache
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            cd ${{ secrets.DEPLOY_PATH }}
+            ${{ secrets.PHP_BIN }} artisan migrate --force
+            ${{ secrets.PHP_BIN }} artisan config:cache
+            ${{ secrets.PHP_BIN }} artisan route:cache
+            ${{ secrets.PHP_BIN }} artisan view:cache
+            ${{ secrets.PHP_BIN }} artisan queue:restart
