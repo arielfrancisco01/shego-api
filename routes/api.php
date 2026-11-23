@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Catalog\Http\Controllers\CategoryController;
+use App\Modules\Catalog\Http\Controllers\ProductController;
 use App\Modules\Identity\Http\Controllers\AuthController;
 use App\Modules\Identity\Http\Controllers\EmailVerificationController;
 use App\Modules\Identity\Http\Controllers\MeController;
@@ -27,4 +29,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::patch('/', [MeController::class, 'update']);
         Route::put('password', [MeController::class, 'password']);
     });
+
+    Route::get('categories', [CategoryController::class, 'index']);
+    Route::get('products', [ProductController::class, 'index']);
+    Route::get('products/{slug}', [ProductController::class, 'show']);
+    Route::get('products/{slug}/related', [ProductController::class, 'related']);
 });

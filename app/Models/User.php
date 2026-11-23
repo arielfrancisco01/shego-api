@@ -22,7 +22,6 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $locale
  * @property string|null $phone
  */
-
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
