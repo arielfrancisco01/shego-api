@@ -1,6 +1,8 @@
 <?php
 
+use App\Modules\Cart\Http\Controllers\CartController;
 use App\Modules\Catalog\Http\Controllers\CategoryController;
+use App\Modules\Catalog\Http\Controllers\FavoriteController;
 use App\Modules\Catalog\Http\Controllers\ProductController;
 use App\Modules\Identity\Http\Controllers\AuthController;
 use App\Modules\Identity\Http\Controllers\EmailVerificationController;
@@ -28,6 +30,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/', [MeController::class, 'show']);
         Route::patch('/', [MeController::class, 'update']);
         Route::put('password', [MeController::class, 'password']);
+    });
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('cart', [CartController::class, 'show']);
+        Route::put('cart/items', [CartController::class, 'setItem']);
+        Route::delete('cart', [CartController::class, 'clear']);
+        Route::post('cart/merge', [CartController::class, 'merge']);
+
+        Route::get('me/favorites', [FavoriteController::class, 'index']);
+        Route::post('me/favorites/merge', [FavoriteController::class, 'merge']);
+        Route::put('me/favorites/{slug}', [FavoriteController::class, 'store']);
+        Route::delete('me/favorites/{slug}', [FavoriteController::class, 'destroy']);
     });
 
     Route::get('categories', [CategoryController::class, 'index']);

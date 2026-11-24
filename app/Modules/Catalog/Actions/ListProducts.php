@@ -13,8 +13,10 @@ final class ListProducts
 {
     public const SORTS = ['featured', 'newest', 'popular', 'rating', 'price_asc', 'price_desc'];
 
+    public const MAX_SLUGS = 48;
+
     /**
-     * @param  array<string, mixed>  $filters  q, category, price_min, price_max (unidades menores),
+     * @param  array<string, mixed>  $filters  q, category, slugs (CSV), price_min, price_max (unidades menores),
      *                                         on_sale, rating_min, featured, sort, per_page
      * @return LengthAwarePaginator<int, Product>
      */
@@ -36,6 +38,15 @@ final class ListProducts
      */
     private function applyFilters(Builder $query, array $filters): void
     {
+        // Lista de slugs separados por vírgula (usada pela sacola e pelos favoritos).
+        if (is_string($filters['slugs'] ?? null)) {
+            $slugs = array_values(array_filter(array_map('trim', explode(',', $filters['slugs']))));
+
+            if ($slugs !== []) {
+                $query->whereIn('products.slug', array_slice($slugs, 0, self::MAX_SLUGS));
+            }
+        }
+
         $text = is_string($filters['q'] ?? null) ? trim(str_replace(['%', '_', '\\'], ' ', $filters['q'])) : '';
 
         if ($text !== '') {
