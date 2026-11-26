@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $slug
  * @property string $name
  * @property string|null $description
+ * @property string|null $phone
+ * @property string|null $pickup_address
+ * @property string|null $pickup_reference
  * @property string $country_code
  * @property string $currency
  * @property StoreStatus $status
@@ -28,7 +31,10 @@ class Store extends Model
     /** @use HasFactory<StoreFactory> */
     use HasFactory, HasPublicId, SoftDeletes;
 
-    protected $fillable = ['slug', 'name', 'description', 'country_code', 'currency', 'status'];
+    protected $fillable = [
+        'slug', 'name', 'description', 'phone', 'pickup_address', 'pickup_reference',
+        'country_code', 'currency', 'status',
+    ];
 
     protected $attributes = [
         'country_code' => 'AO',

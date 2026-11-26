@@ -22,7 +22,7 @@ final class RecalculateProductSummary
             'price_amount' => $cheapest->price_amount ?? 0,
             'compare_at_amount' => $cheapest?->compare_at_amount,
             'currency' => $cheapest->currency ?? $product->currency,
-            'stock_total' => (int) $variants->sum(fn($variant) => $variant->available()),
+            'stock_total' => (int) $variants->sum(fn ($variant) => $variant->available()),
         ])->save();
 
         return $product;

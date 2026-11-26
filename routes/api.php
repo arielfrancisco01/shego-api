@@ -8,9 +8,17 @@ use App\Modules\Identity\Http\Controllers\AuthController;
 use App\Modules\Identity\Http\Controllers\EmailVerificationController;
 use App\Modules\Identity\Http\Controllers\MeController;
 use App\Modules\Identity\Http\Controllers\PasswordResetController;
+use App\Modules\Geo\Http\Controllers\ProvinceController;
+use App\Modules\Identity\Http\Controllers\AddressController;
+use App\Modules\Orders\Http\Controllers\CheckoutController;
+use App\Modules\Orders\Http\Controllers\OrderController;
+use App\Modules\Shipping\Http\Controllers\CourierDeliveryController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
+
+    Route::get('geo/provinces', [ProvinceController::class, 'index']);
+    
     Route::prefix('auth')->group(function () {
         Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register');
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -42,6 +50,26 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('me/favorites/merge', [FavoriteController::class, 'merge']);
         Route::put('me/favorites/{slug}', [FavoriteController::class, 'store']);
         Route::delete('me/favorites/{slug}', [FavoriteController::class, 'destroy']);
+
+            // Moradas
+    Route::get('me/addresses', [AddressController::class, 'index']);
+    Route::post('me/addresses', [AddressController::class, 'store']);
+    Route::put('me/addresses/{id}', [AddressController::class, 'update']);
+    Route::put('me/addresses/{id}/default', [AddressController::class, 'setDefault']);
+    Route::delete('me/addresses/{id}', [AddressController::class, 'destroy']);
+
+    // Checkout e encomendas do cliente
+    Route::post('checkout', [CheckoutController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('me/orders', [OrderController::class, 'index']);
+    Route::get('me/orders/{number}', [OrderController::class, 'show']);
+    Route::post('me/orders/{number}/cancel', [OrderController::class, 'cancel']);
+
+    // Entregador (papel "courier")
+    Route::get('courier/deliveries', [CourierDeliveryController::class, 'index']);
+    Route::get('courier/deliveries/{number}', [CourierDeliveryController::class, 'show']);
+    Route::post('courier/deliveries/{number}/claim', [CourierDeliveryController::class, 'claim']);
+    Route::post('courier/deliveries/{number}/pickups/{sellerOrder}', [CourierDeliveryController::class, 'pickup']);
+    Route::post('courier/deliveries/{number}/confirm', [CourierDeliveryController::class, 'confirm']);
     });
 
     Route::get('categories', [CategoryController::class, 'index']);
