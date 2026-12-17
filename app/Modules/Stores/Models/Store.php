@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Stores\Models;
 
+use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Stores\Enums\StoreStatus;
 use App\Shared\Concerns\HasPublicId;
 use Database\Factories\StoreFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -32,8 +34,15 @@ class Store extends Model
     use HasFactory, HasPublicId, SoftDeletes;
 
     protected $fillable = [
-        'slug', 'name', 'description', 'phone', 'pickup_address', 'pickup_reference',
-        'country_code', 'currency', 'status',
+        'slug',
+        'name',
+        'description',
+        'phone',
+        'pickup_address',
+        'pickup_reference',
+        'country_code',
+        'currency',
+        'status',
     ];
 
     protected $attributes = [
@@ -57,5 +66,18 @@ class Store extends Model
     protected static function newFactory(): StoreFactory
     {
         return StoreFactory::new();
+    }
+
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'store_user')->withPivot('role')->withTimestamps();
+    }
+
+    public function isOwnedBy(int $userId): bool
+    {
+        return $this->users()
+            ->wherePivot('role', 'owner')
+            ->where('users.id', $userId)
+            ->exists();
     }
 }

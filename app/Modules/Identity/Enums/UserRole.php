@@ -10,4 +10,5 @@ enum UserRole: string
     case Courier = 'courier';
     case Support = 'support';
     case Admin = 'admin';
+    case Seller = 'seller';
 }

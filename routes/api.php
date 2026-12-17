@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Admin\Http\Controllers\AdminController;
 use App\Modules\Cart\Http\Controllers\CartController;
 use App\Modules\Catalog\Http\Controllers\CategoryController;
 use App\Modules\Catalog\Http\Controllers\FavoriteController;
@@ -13,6 +14,7 @@ use App\Modules\Geo\Http\Controllers\ReverseGeocodeController;
 use App\Modules\Identity\Http\Controllers\AddressController;
 use App\Modules\Orders\Http\Controllers\CheckoutController;
 use App\Modules\Orders\Http\Controllers\OrderController;
+use App\Modules\Seller\Http\Controllers\SellerController;
 use App\Modules\Shipping\Http\Controllers\CourierDeliveryController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +74,40 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('courier/deliveries/{number}/claim', [CourierDeliveryController::class, 'claim']);
         Route::post('courier/deliveries/{number}/pickups/{sellerOrder}', [CourierDeliveryController::class, 'pickup']);
         Route::post('courier/deliveries/{number}/confirm', [CourierDeliveryController::class, 'confirm']);
+
+        // ── Vendedor ──────────────────────────────────────────────
+        Route::middleware('auth:sanctum')->prefix('seller')->group(function () {
+            Route::get('stores', [SellerController::class, 'stores']);
+            Route::get('dashboard', [SellerController::class, 'dashboard']);
+            Route::put('stores/{storePublicId}', [SellerController::class, 'updateStore']);
+            Route::get('stores/{storePublicId}/products', [SellerController::class, 'products']);
+            Route::post('stores/{storePublicId}/products', [SellerController::class, 'createProduct']);
+            Route::put('stores/{storePublicId}/products/{productPublicId}', [SellerController::class, 'updateProduct']);
+            Route::delete('stores/{storePublicId}/products/{productPublicId}', [SellerController::class, 'deleteProduct']);
+            Route::post('stores/{storePublicId}/products/{productPublicId}/stock', [SellerController::class, 'adjustStock']);
+            Route::get('stores/{storePublicId}/orders', [SellerController::class, 'orders']);
+            Route::put('stores/{storePublicId}/orders/{sellerOrderPublicId}/status', [SellerController::class, 'updateOrderStatus']);
+            Route::get('stores/{storePublicId}/inventory', [SellerController::class, 'inventory']);
+        });
+
+        // ── Administração ─────────────────────────────────────────
+        Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
+            Route::get('dashboard', [AdminController::class, 'dashboard']);
+            Route::get('users', [AdminController::class, 'users']);
+            Route::put('users/{publicId}', [AdminController::class, 'updateUser']);
+            Route::get('stores', [AdminController::class, 'stores']);
+            Route::put('stores/{publicId}', [AdminController::class, 'updateStore']);
+            Route::get('products', [AdminController::class, 'products']);
+            Route::put('products/{publicId}', [AdminController::class, 'updateProduct']);
+            Route::get('categories', [AdminController::class, 'categories']);
+            Route::post('categories', [AdminController::class, 'createCategory']);
+            Route::put('categories/{publicId}', [AdminController::class, 'updateCategory']);
+            Route::delete('categories/{publicId}', [AdminController::class, 'deleteCategory']);
+            Route::get('orders', [AdminController::class, 'orders']);
+            Route::get('commissions', [AdminController::class, 'commissions']);
+            Route::put('commissions/rate', [AdminController::class, 'updateCommissionRate']);
+            Route::get('payments', [AdminController::class, 'payments']);
+        });
     });
 
     Route::get('categories', [CategoryController::class, 'index']);
