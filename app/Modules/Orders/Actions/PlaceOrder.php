@@ -17,6 +17,7 @@ use App\Modules\Orders\Models\SellerOrder;
 use App\Modules\Payments\Enums\PaymentMethod;
 use App\Modules\Payments\Enums\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Payments\Support\CommissionRate;
 use App\Modules\Shipping\Enums\DeliveryStatus;
 use App\Modules\Shipping\Models\Delivery;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -123,12 +124,15 @@ final class PlaceOrder
 
         $this->recordEvent->handle($order, 'order_placed', null, OrderStatus::Placed->value, $user);
 
+        $rate = CommissionRate::get();
+
         foreach ($lines->groupBy(fn($line) => $variants->get($line->variant_id)?->product->store_id) as $storeId => $storeLines) {
             $sellerOrder = SellerOrder::query()->create([
                 'order_id' => $order->id,
                 'store_id' => (int) $storeId,
                 'status' => SellerOrderStatus::Pending->value,
                 'subtotal_amount' => (int) $storeLines->sum($lineTotal),
+                'commission_amount' => 0,
             ]);
 
             foreach ($storeLines as $line) {
@@ -136,6 +140,8 @@ final class PlaceOrder
                 if ($variant === null) {
                     continue;
                 }
+
+                $commission = (int) round($variant->price_amount * $line->quantity * $rate / 10000);
 
                 OrderItem::query()->create([
                     'seller_order_id' => $sellerOrder->id,
@@ -147,7 +153,11 @@ final class PlaceOrder
                     'unit_price_amount' => $variant->price_amount,
                     'quantity' => $line->quantity,
                     'line_total_amount' => $variant->price_amount * $line->quantity,
+                    'commission_rate_bps' => $rate,
+                    'commission_amount' => $commission,
                 ]);
+
+                $sellerOrder->increment('commission_amount', $commission);
 
                 $variant->decrement('stock_on_hand', $line->quantity);
 

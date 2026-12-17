@@ -86,7 +86,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('stores/{storePublicId}/products/{productPublicId}', [SellerController::class, 'deleteProduct']);
             Route::post('stores/{storePublicId}/products/{productPublicId}/stock', [SellerController::class, 'adjustStock']);
             Route::get('stores/{storePublicId}/orders', [SellerController::class, 'orders']);
-            Route::put('stores/{storePublicId}/orders/{sellerOrderPublicId}/status', [SellerController::class, 'updateOrderStatus']);
             Route::get('stores/{storePublicId}/inventory', [SellerController::class, 'inventory']);
         });
 
@@ -97,12 +96,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('users/{publicId}', [AdminController::class, 'updateUser']);
             Route::get('stores', [AdminController::class, 'stores']);
             Route::put('stores/{publicId}', [AdminController::class, 'updateStore']);
+            Route::put('stores/{publicId}/members', [AdminController::class, 'addStoreMember']);
             Route::get('products', [AdminController::class, 'products']);
             Route::put('products/{publicId}', [AdminController::class, 'updateProduct']);
             Route::get('categories', [AdminController::class, 'categories']);
             Route::post('categories', [AdminController::class, 'createCategory']);
-            Route::put('categories/{publicId}', [AdminController::class, 'updateCategory']);
-            Route::delete('categories/{publicId}', [AdminController::class, 'deleteCategory']);
+            Route::put('categories/{slug}', [AdminController::class, 'updateCategory']);
+            Route::delete('categories/{slug}', [AdminController::class, 'deleteCategory']);
             Route::get('orders', [AdminController::class, 'orders']);
             Route::get('commissions', [AdminController::class, 'commissions']);
             Route::put('commissions/rate', [AdminController::class, 'updateCommissionRate']);

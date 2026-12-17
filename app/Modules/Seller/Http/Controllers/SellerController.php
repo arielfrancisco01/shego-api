@@ -4,12 +4,15 @@ namespace App\Modules\Seller\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Actions\RecalculateProductSummary;
+use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Inventory\Models\InventoryMovement;
 use App\Modules\Orders\Models\SellerOrder;
 use App\Modules\Stores\Models\Store;
-use App\Shared\Http\Problem;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Endpoints do vendedor. Todas as rotas exigem sessão Sanctum e que o
@@ -22,7 +25,7 @@ final class SellerController extends Controller
         $store = Store::where('public_id', $storePublicId)->firstOrFail();
 
         if (! $store->users()->where('users.id', $request->user()->id)->exists()) {
-            abort(Problem::make('forbidden', 'Não és gestor desta loja.', 403)->toResponse());
+            abort(403, 'Não és gestor desta loja.');
         }
 
         return $store;
@@ -114,14 +117,26 @@ final class SellerController extends Controller
             'image_url' => 'nullable|url',
         ]);
 
-        $product = Product::create([
-            ...collect($validated)->except('category')->all(),
-            'category_id' => Category::where('slug', $validated['category'])->value('id'),
-            'store_id' => $store->id,
-            'slug' => str()->slug($validated['name']) . '-' . str()->random(6),
-            'status' => 'draft',
-            'currency' => $store->currency,
-        ]);
+        $product = DB::transaction(function () use ($validated, $store): Product {
+            $product = Product::create([
+                ...collect($validated)->except(['category', 'image_url', 'stock_total'])->all(),
+                'category_id' => Category::where('slug', $validated['category'])->value('id'),
+                'store_id' => $store->id,
+                'slug' => str()->slug($validated['name']).'-'.str()->lower(str()->random(6)),
+                'status' => 'draft',
+                'currency' => $store->currency,
+            ]);
+            $product->variants()->create([
+                'sku' => 'KK-'.str()->upper(str()->random(10)),
+                'attributes' => [],
+                'price_amount' => $validated['price_amount'],
+                'compare_at_amount' => $validated['compare_at_amount'] ?? null,
+                'currency' => $store->currency,
+                'stock_on_hand' => $validated['stock_total'],
+            ]);
+
+            return app(RecalculateProductSummary::class)->handle($product);
+        });
 
         return response()->json(['data' => $product], 201);
     }
@@ -143,7 +158,18 @@ final class SellerController extends Controller
             'status' => 'in:draft,active,archived',
         ]);
 
-        $product->update($validated);
+        DB::transaction(function () use ($product, $validated): void {
+            $product->update(collect($validated)->except(['image_url', 'stock_total', 'price_amount', 'compare_at_amount'])->all());
+
+            $price = collect($validated)->only(['price_amount', 'compare_at_amount'])->all();
+            if ($price !== []) {
+                $product->variants()->get()->each->update($price);
+            }
+            if ($product->status === ProductStatus::Active && $product->published_at === null) {
+                $product->forceFill(['published_at' => now()])->save();
+            }
+            app(RecalculateProductSummary::class)->handle($product);
+        });
 
         return response()->json(['data' => $product]);
     }
@@ -175,27 +201,13 @@ final class SellerController extends Controller
         ]]);
     }
 
-    public function updateOrderStatus(Request $request, string $storePublicId, string $sellerOrderPublicId)
-    {
-        $store = $this->authorizeStore($request, $storePublicId);
-        $sellerOrder = SellerOrder::where('public_id', $sellerOrderPublicId)->where('store_id', $store->id)->firstOrFail();
-
-        $validated = $request->validate([
-            'status' => 'required|in:pending,picked_up,delivered,cancelled',
-        ]);
-
-        $sellerOrder->update($validated);
-
-        return response()->json(['data' => $sellerOrder]);
-    }
-
     public function inventory(Request $request, string $storePublicId)
     {
         $store = $this->authorizeStore($request, $storePublicId);
 
-        $movements = \App\Modules\Inventory\Models\InventoryMovement::whereHas('product', function ($query) use ($store) {
-            $query->where('store_id', $store->id);
-        })->orderByDesc('created_at')->paginate($request->integer('per_page', 30));
+        $movements = InventoryMovement::whereIn('variant_id', ProductVariant::whereIn(
+            'product_id', Product::where('store_id', $store->id)->select('id'),
+        )->select('id'))->orderByDesc('created_at')->paginate($request->integer('per_page', 30));
 
         return response()->json(['data' => $movements->items(), 'meta' => [
             'current_page' => $movements->currentPage(),
@@ -214,13 +226,21 @@ final class SellerController extends Controller
             'reason' => 'required|in:restock,correction,manual',
         ]);
 
-        $product->increment('stock_total', $validated['delta']);
-        \App\Modules\Inventory\Models\InventoryMovement::create([
-            'product_id' => $product->id,
-            'variant_id' => $product->variants()->first()?->id,
-            'delta' => $validated['delta'],
-            'reason' => $validated['reason'],
-        ]);
+        DB::transaction(function () use ($request, $product, $validated): void {
+            // O stock real está na variante; stock_total é calculado a partir dela.
+            $variant = $product->variants()->where('is_active', true)->lockForUpdate()->firstOrFail();
+            $stock = $variant->stock_on_hand + $validated['delta'];
+            abort_if($stock < $variant->stock_reserved, 422, 'Stock insuficiente para este ajuste.');
+
+            $variant->update(['stock_on_hand' => $stock]);
+            InventoryMovement::create([
+                'variant_id' => $variant->id,
+                'type' => $validated['reason'],
+                'quantity' => $validated['delta'],
+                'actor_id' => $request->user()->id,
+            ]);
+            app(RecalculateProductSummary::class)->handle($product);
+        });
 
         return response()->json(['data' => $product->only(['public_id', 'stock_total'])]);
     }

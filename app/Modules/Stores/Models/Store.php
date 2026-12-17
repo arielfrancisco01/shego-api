@@ -9,6 +9,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Stores\Enums\StoreStatus;
 use App\Shared\Concerns\HasPublicId;
 use Database\Factories\StoreFactory;
+use App\Modules\Orders\Models\SellerOrder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -66,6 +67,12 @@ class Store extends Model
     protected static function newFactory(): StoreFactory
     {
         return StoreFactory::new();
+    }
+
+    /** @return HasMany<SellerOrder, $this> */
+    public function sellerOrders(): HasMany
+    {
+        return $this->hasMany(SellerOrder::class);
     }
 
     public function users(): BelongsToMany
