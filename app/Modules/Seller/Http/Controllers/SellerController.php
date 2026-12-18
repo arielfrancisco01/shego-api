@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Actions\RecalculateProductSummary;
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Models\Media;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\InventoryMovement;
@@ -13,6 +14,7 @@ use App\Modules\Orders\Models\SellerOrder;
 use App\Modules\Stores\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Endpoints do vendedor. Todas as rotas exigem sessão Sanctum e que o
@@ -100,11 +102,14 @@ final class SellerController extends Controller
         $store = $this->authorizeStore($request, $storePublicId);
 
         $products = Product::where('store_id', $store->id)
-            ->with('category')
+            ->with(['category:id,slug,name', 'images'])
             ->orderByDesc('created_at')
             ->paginate($request->integer('per_page', 20));
 
-        return response()->json(['data' => $products->items(), 'meta' => [
+        return response()->json(['data' => collect($products->items())->map(fn (Product $product): array => [
+            ...$product->toArray(),
+            'images' => $product->images->map(fn (Media $image): array => ['id' => $image->id, 'url' => $image->url(), 'alt' => $image->alt])->all(),
+        ])->all(), 'meta' => [
             'current_page' => $products->currentPage(),
             'last_page' => $products->lastPage(),
             'total' => $products->total(),
@@ -125,7 +130,6 @@ final class SellerController extends Controller
             'compare_at_amount' => 'nullable|integer|min:1|gt:price_amount',
             'stock_total' => 'required|integer|min:0',
             'is_featured' => 'boolean',
-            'image_url' => 'nullable|url',
         ]);
 
         $product = DB::transaction(function () use ($validated, $store): Product {
@@ -165,7 +169,6 @@ final class SellerController extends Controller
             'compare_at_amount' => 'nullable|integer|min:1',
             'stock_total' => 'sometimes|integer|min:0',
             'is_featured' => 'sometimes|boolean',
-            'image_url' => 'nullable|url',
             'status' => 'in:draft,active,archived',
         ]);
 
@@ -254,5 +257,62 @@ final class SellerController extends Controller
         });
 
         return response()->json(['data' => $product->only(['public_id', 'stock_total'])]);
+    }
+
+    public function uploadImage(Request $request, string $storePublicId, string $productPublicId)
+    {
+        $store = $this->authorizeSelling($request, $storePublicId);
+        $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
+
+        // Sem SVG: pode transportar scripts.
+        $request->validate(['image' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:3072|dimensions:min_width=200,min_height=200']);
+        abort_if($product->images()->count() >= 6, 422, 'Cada produto pode ter no máximo 6 imagens.');
+
+        $file = $request->file('image');
+        [$width, $height] = getimagesize($file->getRealPath()) ?: [null, null];
+        $path = $file->storePublicly("products/{$product->public_id}", 'public');
+
+        $image = Media::create([
+            'model_type' => $product->getMorphClass(),
+            'model_id' => $product->id,
+            'collection' => 'images',
+            'disk' => 'public',
+            'path' => $path,
+            'mime' => (string) $file->getMimeType(),
+            'size' => (int) $file->getSize(),
+            'width' => $width,
+            'height' => $height,
+            'alt' => $product->name,
+            'position' => (int) $product->images()->max('position') + 1,
+        ]);
+
+        return response()->json(['data' => ['id' => $image->id, 'url' => $image->url(), 'alt' => $image->alt]], 201);
+    }
+
+    /** A imagem escolhida passa a ser a capa (primeira); as outras mantêm a ordem. */
+    public function setCover(Request $request, string $storePublicId, string $productPublicId, int $imageId)
+    {
+        $store = $this->authorizeSelling($request, $storePublicId);
+        $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
+        $product->images()->whereKey($imageId)->firstOrFail();
+
+        DB::transaction(function () use ($product, $imageId): void {
+            $ordered = $product->images()->get()->sortBy(fn (Media $image): int => $image->id === $imageId ? 0 : 1)->values();
+            $ordered->each(fn (Media $image, int $position) => $image->update(['position' => $position]));
+        });
+
+        return response()->json(['data' => $product->images()->get()->map(fn (Media $image): array => ['id' => $image->id, 'url' => $image->url(), 'alt' => $image->alt])->all()]);
+    }
+
+    public function deleteImage(Request $request, string $storePublicId, string $productPublicId, int $imageId)
+    {
+        $store = $this->authorizeSelling($request, $storePublicId);
+        $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
+        $image = $product->images()->whereKey($imageId)->firstOrFail();
+
+        Storage::disk($image->disk)->delete($image->path);
+        $image->delete();
+
+        return response()->noContent();
     }
 }

@@ -84,6 +84,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('stores/{storePublicId}/products', [SellerController::class, 'createProduct']);
             Route::put('stores/{storePublicId}/products/{productPublicId}', [SellerController::class, 'updateProduct']);
             Route::delete('stores/{storePublicId}/products/{productPublicId}', [SellerController::class, 'deleteProduct']);
+            Route::post('stores/{storePublicId}/products/{productPublicId}/images', [SellerController::class, 'uploadImage']);
+            Route::put('stores/{storePublicId}/products/{productPublicId}/images/{imageId}/cover', [SellerController::class, 'setCover'])->whereNumber('imageId');
+            Route::delete('stores/{storePublicId}/products/{productPublicId}/images/{imageId}', [SellerController::class, 'deleteImage'])->whereNumber('imageId');
             Route::post('stores/{storePublicId}/products/{productPublicId}/stock', [SellerController::class, 'adjustStock']);
             Route::get('stores/{storePublicId}/orders', [SellerController::class, 'orders']);
             Route::get('stores/{storePublicId}/inventory', [SellerController::class, 'inventory']);
