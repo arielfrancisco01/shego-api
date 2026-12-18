@@ -6,12 +6,14 @@ namespace App\Modules\Stores\Models;
 
 use App\Models\User;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Stores\Enums\HubStatus;
 use App\Modules\Stores\Enums\StoreStatus;
 use App\Shared\Concerns\HasPublicId;
 use Database\Factories\StoreFactory;
 use App\Modules\Orders\Models\SellerOrder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -35,6 +37,7 @@ class Store extends Model
     use HasFactory, HasPublicId, SoftDeletes;
 
     protected $fillable = [
+        'commercial_hub_id',
         'slug',
         'name',
         'description',
@@ -78,6 +81,18 @@ class Store extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'store_user')->withPivot('role')->withTimestamps();
+    }
+
+    /** @return BelongsTo<CommercialHub, $this> */
+    public function hub(): BelongsTo
+    {
+        return $this->belongsTo(CommercialHub::class, 'commercial_hub_id');
+    }
+
+    /** Só vende uma loja ativa que pertença a um polo comercial ativo. */
+    public function canSell(): bool
+    {
+        return $this->status === StoreStatus::Active && $this->hub?->status === HubStatus::Active;
     }
 
     public function isOwnedBy(int $userId): bool

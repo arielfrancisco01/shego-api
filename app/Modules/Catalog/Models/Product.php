@@ -6,6 +6,7 @@ namespace App\Modules\Catalog\Models;
 
 use App\Modules\Catalog\Enums\ProductCondition;
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Stores\Enums\HubStatus;
 use App\Modules\Stores\Enums\StoreStatus;
 use App\Modules\Stores\Models\Store;
 use App\Shared\Concerns\HasPublicId;
@@ -86,7 +87,9 @@ class Product extends Model
             ->where('products.status', ProductStatus::Active->value)
             ->whereNotNull('products.published_at')
             ->where('products.published_at', '<=', now())
-            ->whereHas('store', fn (Builder $store) => $store->where('status', StoreStatus::Active->value));
+            ->whereHas('store', fn (Builder $store) => $store
+                ->where('status', StoreStatus::Active->value)
+                ->whereHas('hub', fn (Builder $hub) => $hub->where('status', HubStatus::Active->value)));
     }
 
     /** @return BelongsTo<Store, $this> */

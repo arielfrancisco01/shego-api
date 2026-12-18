@@ -11,6 +11,11 @@ use App\Modules\Orders\Models\SellerOrder;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Support\CommissionRate;
+use App\Modules\Geo\Models\Province;
+use App\Modules\Stores\Enums\HubStatus;
+use App\Modules\Stores\Enums\StoreStatus;
+use App\Modules\Stores\Models\CommercialHub;
+use Illuminate\Support\Facades\DB;
 use App\Modules\Stores\Models\Store;
 use Illuminate\Http\Request;
 
@@ -78,7 +83,7 @@ final class AdminController extends Controller
     {
         $this->ensureAdmin($request);
 
-        $stores = Store::orderByDesc('created_at')
+        $stores = Store::with('hub:id,public_id,name')->orderByDesc('created_at')
             ->paginate($request->integer('per_page', 20));
 
         return response()->json(['data' => $stores->items(), 'meta' => [
@@ -95,11 +100,98 @@ final class AdminController extends Controller
 
         $validated = $request->validate([
             'status' => 'in:pending,active,suspended',
+            'hub' => 'nullable|string|exists:commercial_hubs,public_id',
         ]);
 
-        $store->update($validated);
+        if (array_key_exists('hub', $validated)) {
+            $store->commercial_hub_id = $validated['hub'] ? CommercialHub::where('public_id', $validated['hub'])->value('id') : null;
+        }
+        if (isset($validated['status'])) {
+            $store->status = $validated['status'];
+        }
+        abort_if($store->status === StoreStatus::Active && ! $store->hub()->where('status', 'active')->exists(), 422, 'Só é possível ativar uma loja num polo comercial ativo.');
+        $store->save();
 
         return response()->json(['data' => $store->only(['public_id', 'slug', 'name', 'status'])]);
+    }
+
+    public function hubs(Request $request)
+    {
+        $this->ensureAdmin($request);
+
+        return response()->json(['data' => CommercialHub::withCount('stores')->with('province:id,name')->orderBy('name')->get()]);
+    }
+
+    public function createHub(Request $request)
+    {
+        $this->ensureAdmin($request);
+        $validated = $request->validate([
+            'name' => 'required|string|min:2|max:160',
+            'province' => 'nullable|string|exists:provinces,slug',
+            'address' => 'nullable|string|max:255',
+            'description' => 'nullable|string|max:2000',
+        ]);
+
+        $hub = CommercialHub::create([
+            'name' => $validated['name'],
+            'slug' => str()->slug($validated['name']).'-'.str()->lower(str()->random(4)),
+            'province_id' => isset($validated['province']) ? Province::where('slug', $validated['province'])->value('id') : null,
+            'address' => $validated['address'] ?? null,
+            'description' => $validated['description'] ?? null,
+            'status' => 'active',
+        ]);
+
+        return response()->json(['data' => $hub], 201);
+    }
+
+    public function updateHub(Request $request, string $publicId)
+    {
+        $this->ensureAdmin($request);
+        $hub = CommercialHub::where('public_id', $publicId)->firstOrFail();
+        $hub->update($request->validate([
+            'name' => 'sometimes|string|min:2|max:160',
+            'address' => 'nullable|string|max:255',
+            'description' => 'nullable|string|max:2000',
+            'status' => 'sometimes|in:active,inactive',
+        ]));
+
+        return response()->json(['data' => $hub->fresh()]);
+    }
+
+    /** Cadastra uma loja num polo comercial; só o administrador o pode fazer. */
+    public function createStore(Request $request)
+    {
+        $this->ensureAdmin($request);
+        $validated = $request->validate([
+            'name' => 'required|string|min:2|max:160',
+            'hub' => 'required|string|exists:commercial_hubs,public_id',
+            'owner_email' => 'nullable|email|exists:users,email',
+        ]);
+
+        $store = DB::transaction(function () use ($validated): Store {
+            $hub = CommercialHub::where('public_id', $validated['hub'])->firstOrFail();
+            $store = Store::create([
+                'name' => $validated['name'],
+                'slug' => str()->slug($validated['name']).'-'.str()->lower(str()->random(4)),
+                'commercial_hub_id' => $hub->id,
+                'status' => $hub->status === HubStatus::Active ? 'active' : 'pending',
+            ]);
+            if (isset($validated['owner_email'])) {
+                $this->attachOwner($store, User::where('email', $validated['owner_email'])->firstOrFail());
+            }
+
+            return $store;
+        });
+
+        return response()->json(['data' => $store->only(['public_id', 'slug', 'name', 'status'])], 201);
+    }
+
+    private function attachOwner(Store $store, User $user): void
+    {
+        $store->users()->syncWithoutDetaching([$user->id => ['role' => 'owner']]);
+        if ($user->role === UserRole::Customer) {
+            $user->forceFill(['role' => UserRole::Seller])->save();
+        }
     }
 
     public function addStoreMember(Request $request, string $publicId)
@@ -109,10 +201,7 @@ final class AdminController extends Controller
         $validated = $request->validate(['email' => 'required|email|exists:users,email']);
         $user = User::where('email', $validated['email'])->firstOrFail();
 
-        $store->users()->syncWithoutDetaching([$user->id => ['role' => 'owner']]);
-        if ($user->role === UserRole::Customer) {
-            $user->forceFill(['role' => UserRole::Seller])->save();
-        }
+        $this->attachOwner($store, $user);
 
         return response()->json(['data' => $user->only(['public_id', 'name', 'email'])]);
     }

@@ -31,15 +31,26 @@ final class SellerController extends Controller
         return $store;
     }
 
+    /** Só lojas ativas de polos comerciais ativos podem criar ou alterar produtos e stock. */
+    private function authorizeSelling(Request $request, string $storePublicId): Store
+    {
+        $store = $this->authorizeStore($request, $storePublicId);
+        abort_unless($store->canSell(), 403, 'A tua loja ainda não está autorizada a vender: precisa de estar ativa num polo comercial ativo.');
+
+        return $store;
+    }
+
     public function stores(Request $request)
     {
-        $stores = $request->user()->stores()->get();
+        $stores = $request->user()->stores()->with('hub')->get();
 
         return response()->json(['data' => $stores->map(fn (Store $store) => [
             'id' => $store->public_id,
             'slug' => $store->slug,
             'name' => $store->name,
             'status' => $store->status->value,
+            'can_sell' => $store->canSell(),
+            'hub' => $store->hub?->name,
         ])]);
     }
 
@@ -102,7 +113,7 @@ final class SellerController extends Controller
 
     public function createProduct(Request $request, string $storePublicId)
     {
-        $store = $this->authorizeStore($request, $storePublicId);
+        $store = $this->authorizeSelling($request, $storePublicId);
 
         $validated = $request->validate([
             'category' => 'required|string|exists:categories,slug',
@@ -143,7 +154,7 @@ final class SellerController extends Controller
 
     public function updateProduct(Request $request, string $storePublicId, string $productPublicId)
     {
-        $store = $this->authorizeStore($request, $storePublicId);
+        $store = $this->authorizeSelling($request, $storePublicId);
         $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
 
         $validated = $request->validate([
@@ -176,7 +187,7 @@ final class SellerController extends Controller
 
     public function deleteProduct(Request $request, string $storePublicId, string $productPublicId)
     {
-        $store = $this->authorizeStore($request, $storePublicId);
+        $store = $this->authorizeSelling($request, $storePublicId);
         $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
 
         // Soft delete: preserva o histórico de encomendas.
@@ -218,7 +229,7 @@ final class SellerController extends Controller
 
     public function adjustStock(Request $request, string $storePublicId, string $productPublicId)
     {
-        $store = $this->authorizeStore($request, $storePublicId);
+        $store = $this->authorizeSelling($request, $storePublicId);
         $product = Product::where('public_id', $productPublicId)->where('store_id', $store->id)->firstOrFail();
 
         $validated = $request->validate([

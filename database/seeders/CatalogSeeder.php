@@ -8,6 +8,7 @@ use App\Modules\Catalog\Actions\RecalculateProductSummary;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Media;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Stores\Models\CommercialHub;
 use App\Modules\Stores\Models\Store;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
@@ -34,13 +35,15 @@ class CatalogSeeder extends Seeder
             ]);
         }
 
+        $hub = CommercialHub::query()->updateOrCreate(['slug' => 'polo-demonstracao'], ['name' => 'Polo de demonstração', 'status' => 'active']);
+
         $stores = [
             'passo-certo' => 'Passo Certo', 'ponto-digital' => 'Ponto Digital',
             'casa-da-moda' => 'Casa da Moda', 'casa-viva' => 'Casa Viva', 'ritual-natural' => 'Ritual Natural',
         ];
 
         foreach ($stores as $slug => $name) {
-            Store::query()->updateOrCreate(['slug' => $slug], ['name' => $name, 'status' => 'active']);
+            Store::query()->updateOrCreate(['slug' => $slug], ['name' => $name, 'status' => 'active', 'commercial_hub_id' => $hub->id]);
         }
 
         // slug, nome, categoria, loja, preço Kz, preço antigo Kz, avaliação, avaliações, vendidos, stock, cor, destaque, imagem, descrição

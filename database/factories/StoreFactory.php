@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Modules\Stores\Models\CommercialHub;
 use App\Modules\Stores\Models\Store;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ class StoreFactory extends Factory
             'description' => fake()->sentence(),
             'country_code' => 'AO',
             'currency' => 'AOA',
+            'commercial_hub_id' => CommercialHub::factory(),
             'status' => 'active',
         ];
     }

@@ -95,7 +95,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('users', [AdminController::class, 'users']);
             Route::put('users/{publicId}', [AdminController::class, 'updateUser']);
             Route::get('stores', [AdminController::class, 'stores']);
+            Route::post('stores', [AdminController::class, 'createStore']);
             Route::put('stores/{publicId}', [AdminController::class, 'updateStore']);
+            Route::get('hubs', [AdminController::class, 'hubs']);
+            Route::post('hubs', [AdminController::class, 'createHub']);
+            Route::put('hubs/{publicId}', [AdminController::class, 'updateHub']);
             Route::put('stores/{publicId}/members', [AdminController::class, 'addStoreMember']);
             Route::get('products', [AdminController::class, 'products']);
             Route::put('products/{publicId}', [AdminController::class, 'updateProduct']);
